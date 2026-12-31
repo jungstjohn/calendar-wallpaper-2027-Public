@@ -25,12 +25,25 @@ function New-CalendarWallpaper {
     $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
     $g.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::ClearTypeGridFit
 
-    # dark gradient background
+    # background follows the Windows accent color (Settings > Personalization > Colors),
+    # darkened so the calendar stays readable; falls back to dark charcoal
+    $accent = $null
+    try {
+        $dwm = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\DWM' -ErrorAction Stop
+        $val = $dwm.AccentColor
+        if ($null -eq $val) { $val = $dwm.ColorizationColor }
+        if ($null -ne $val) {
+            $v = [uint32]$val
+            $accent = [System.Drawing.Color]::FromArgb(255, ($v -band 0xFF), (($v -shr 8) -band 0xFF), (($v -shr 16) -band 0xFF))
+        }
+    } catch { }
+    if ($null -eq $accent) { $accent = [System.Drawing.Color]::FromArgb(255, 24, 28, 34) }
+    function Darken($c, $f) {
+        [System.Drawing.Color]::FromArgb(255, [int]($c.R * $f), [int]($c.G * $f), [int]($c.B * $f))
+    }
     $rect = New-Object System.Drawing.Rectangle(0, 0, $W, $H)
     $brush = New-Object System.Drawing.Drawing2D.LinearGradientBrush(
-        $rect,
-        [System.Drawing.Color]::FromArgb(255, 24, 28, 34),
-        [System.Drawing.Color]::FromArgb(255, 10, 12, 16),
+        $rect, (Darken $accent 0.45), (Darken $accent 0.16),
         [System.Drawing.Drawing2D.LinearGradientMode]::ForwardDiagonal)
     $g.FillRectangle($brush, $rect)
 
