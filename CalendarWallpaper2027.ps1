@@ -1,0 +1,169 @@
+﻿# 2027 calendar wallpaper for Windows 11
+# Generates a dark 12-month calendar PNG, circles today's date in red,
+# sets it as the desktop wallpaper. Run with -Install to register a
+# scheduled task that refreshes it daily at 00:05 and at logon.
+param([switch]$Install)
+
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Drawing
+Add-Type -AssemblyName System.Windows.Forms
+
+$Year = 2027
+$Holidays = @(
+  '01-01','02-06','02-07','02-08','02-09','03-01',
+  '05-01','05-03','05-05','05-13','06-06','07-17','07-19',
+  '08-15','08-16','09-14','09-15','09-16',
+  '10-03','10-04','10-09','10-11','12-25','12-27'
+)
+
+function New-CalendarWallpaper {
+    $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $W = [Math]::Max($bounds.Width, 1280)
+    $H = [Math]::Max($bounds.Height, 720)
+    $bmp = New-Object System.Drawing.Bitmap($W, $H)
+    $g = [System.Drawing.Graphics]::FromImage($bmp)
+    $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $g.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::ClearTypeGridFit
+
+    # dark gradient background
+    $rect = New-Object System.Drawing.Rectangle(0, 0, $W, $H)
+    $brush = New-Object System.Drawing.Drawing2D.LinearGradientBrush(
+        $rect,
+        [System.Drawing.Color]::FromArgb(255, 24, 28, 34),
+        [System.Drawing.Color]::FromArgb(255, 10, 12, 16),
+        [System.Drawing.Drawing2D.LinearGradientMode]::ForwardDiagonal)
+    $g.FillRectangle($brush, $rect)
+
+    $scale = [Math]::Min($W / 1920.0, $H / 1080.0)
+    $fontName = 'Malgun Gothic'
+    $titleFont = New-Object System.Drawing.Font($fontName, [float](54 * $scale), [System.Drawing.FontStyle]::Bold)
+    $monthFont = New-Object System.Drawing.Font($fontName, [float](26 * $scale), [System.Drawing.FontStyle]::Bold)
+    $headFont  = New-Object System.Drawing.Font($fontName, [float](17 * $scale), [System.Drawing.FontStyle]::Bold)
+    $dayFont   = New-Object System.Drawing.Font($fontName, [float](19 * $scale), [System.Drawing.FontStyle]::Regular)
+    $dayBold   = New-Object System.Drawing.Font($fontName, [float](19 * $scale), [System.Drawing.FontStyle]::Bold)
+
+    $cTitle  = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 245, 222, 210))
+    $cMonth  = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 240, 235, 230))
+    $cDay    = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 232, 234, 238))
+    $cDim    = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 110, 116, 126))
+    $cSun    = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 255, 138, 128))
+    $cSat    = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 96, 150, 255))
+    $cLine   = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(120, 200, 170, 160), [float](1.2 * $scale))
+    $cCircle = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(255, 255, 70, 60), [float](3.5 * $scale))
+
+    $center = New-Object System.Drawing.StringFormat
+    $center.Alignment = [System.Drawing.StringAlignment]::Center
+    $center.LineAlignment = [System.Drawing.StringAlignment]::Center
+    $right = New-Object System.Drawing.StringFormat
+    $right.Alignment = [System.Drawing.StringAlignment]::Far
+    $right.LineAlignment = [System.Drawing.StringAlignment]::Center
+
+    $marginX = 70 * $scale
+    $g.DrawString("$Year", $titleFont, $cTitle, [float]$marginX, [float](36 * $scale))
+
+    $today = (Get-Date).Date
+    $weekdays = @('일','월','화','수','목','금','토')
+    $gridTop = 150 * $scale
+    $gridW = $W - 2 * $marginX
+    $gridH = $H - $gridTop - 46 * $scale
+    $cellW = $gridW / 4
+    $cellH = $gridH / 3
+    $colW = ($cellW - 36 * $scale) / 7
+    $rowH = ($cellH - 86 * $scale) / 6
+
+    for ($m = 1; $m -le 12; $m++) {
+        $col = ($m - 1) % 4
+        $row = [Math]::Floor(($m - 1) / 4)
+        $x0 = $marginX + $col * $cellW + 10 * $scale
+        $y0 = $gridTop + $row * $cellH
+        $innerW = $cellW - 36 * $scale
+
+        $monthRect = New-Object System.Drawing.RectangleF([float]$x0, [float]$y0, [float]$innerW, [float](40 * $scale))
+        $g.DrawString("${m}월", $monthFont, $cMonth, $monthRect, $right)
+        $lineY = $y0 + 46 * $scale
+        $g.DrawLine($cLine, [float]$x0, [float]$lineY, [float]($x0 + $innerW), [float]$lineY)
+
+        for ($d = 0; $d -lt 7; $d++) {
+            $b = if ($d -eq 0) { $cSun } elseif ($d -eq 6) { $cSat } else { $cMonth }
+            $r = New-Object System.Drawing.RectangleF([float]($x0 + $d * $colW), [float]($lineY + 4 * $scale), [float]$colW, [float](30 * $scale))
+            $g.DrawString($weekdays[$d], $headFont, $b, $r, $center)
+        }
+
+        $first = Get-Date -Year $Year -Month $m -Day 1
+        $startOffset = [int]$first.DayOfWeek
+        $daysInMonth = [DateTime]::DaysInMonth($Year, $m)
+        $prevDays = [DateTime]::DaysInMonth($first.AddMonths(-1).Year, $first.AddMonths(-1).Month)
+        $daysTop = $lineY + 40 * $scale
+
+        for ($i = 0; $i -lt 42; $i++) {
+            $dayNum = $i - $startOffset + 1
+            $inMonth = $true
+            if ($dayNum -lt 1) { $dayNum += $prevDays; $inMonth = $false }
+            elseif ($dayNum -gt $daysInMonth) { $dayNum -= $daysInMonth; $inMonth = $false }
+            $dow = $i % 7
+            $week = [Math]::Floor($i / 7)
+            # skip a fully out-of-month last row
+            if ($week -eq 5 -and -not $inMonth -and $i -eq 35) { break }
+            $cx = $x0 + $dow * $colW
+            $cy = $daysTop + $week * $rowH
+
+            $isHoliday = $false
+            if ($inMonth) {
+                $key = '{0:D2}-{1:D2}' -f $m, $dayNum
+                $isHoliday = $Holidays -contains $key
+            }
+            $b = if (-not $inMonth) { $cDim }
+                 elseif ($isHoliday -or $dow -eq 0) { $cSun }
+                 elseif ($dow -eq 6) { $cSat }
+                 else { $cDay }
+            $f = if ($inMonth -and ($isHoliday -or $dow -eq 0 -or $dow -eq 6)) { $dayBold } else { $dayFont }
+            $r = New-Object System.Drawing.RectangleF([float]$cx, [float]$cy, [float]$colW, [float]$rowH)
+            $g.DrawString("$dayNum", $f, $b, $r, $center)
+
+            if ($inMonth -and $today.Year -eq $Year -and $today.Month -eq $m -and $today.Day -eq $dayNum) {
+                $diam = [Math]::Min($colW, $rowH) * 0.92
+                $g.DrawEllipse($cCircle,
+                    [float]($cx + ($colW - $diam) / 2),
+                    [float]($cy + ($rowH - $diam) / 2),
+                    [float]$diam, [float]$diam)
+            }
+        }
+    }
+
+    $outDir = Join-Path $env:USERPROFILE 'Pictures\CalendarWallpaper2027'
+    New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+    $outFile = Join-Path $outDir 'calendar-2027.png'
+    $bmp.Save($outFile, [System.Drawing.Imaging.ImageFormat]::Png)
+    $g.Dispose(); $bmp.Dispose()
+    return $outFile
+}
+
+function Set-Wallpaper([string]$Path) {
+    $code = @'
+using System;
+using System.Runtime.InteropServices;
+public class Wallpaper {
+    [DllImport("user32.dll", CharSet = CharSet.Auto)]
+    public static extern int SystemParametersInfo(int uAction, int uParam, string lpvParam, int fuWinIni);
+}
+'@
+    Add-Type $code
+    # SPI_SETDESKWALLPAPER = 20, SPIF_UPDATEINIFILE | SPIF_SENDCHANGE = 3
+    [Wallpaper]::SystemParametersInfo(20, 0, $Path, 3) | Out-Null
+}
+
+$file = New-CalendarWallpaper
+Set-Wallpaper $file
+Write-Host "Wallpaper set: $file"
+
+if ($Install) {
+    $scriptPath = $PSCommandPath
+    $action = New-ScheduledTaskAction -Execute 'powershell.exe' `
+        -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$scriptPath`""
+    $triggerDaily = New-ScheduledTaskTrigger -Daily -At 00:05
+    $triggerLogon = New-ScheduledTaskTrigger -AtLogOn
+    Register-ScheduledTask -TaskName 'CalendarWallpaper2027' `
+        -Action $action -Trigger @($triggerDaily, $triggerLogon) `
+        -Description '2027 calendar wallpaper: refresh daily, circle today' -Force | Out-Null
+    Write-Host 'Scheduled task registered: daily 00:05 + at logon.'
+}
