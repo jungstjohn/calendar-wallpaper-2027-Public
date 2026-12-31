@@ -162,8 +162,9 @@ if ($Install) {
         -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$scriptPath`""
     $triggerDaily = New-ScheduledTaskTrigger -Daily -At 00:05
     $triggerLogon = New-ScheduledTaskTrigger -AtLogOn
+    $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
     Register-ScheduledTask -TaskName 'CalendarWallpaper2027' `
-        -Action $action -Trigger @($triggerDaily, $triggerLogon) `
+        -Action $action -Trigger @($triggerDaily, $triggerLogon) -Principal $principal `
         -Description '2027 calendar wallpaper: refresh daily, circle today' -Force | Out-Null
     Write-Host 'Scheduled task registered: daily 00:05 + at logon.'
 }
