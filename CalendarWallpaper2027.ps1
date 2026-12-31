@@ -1,5 +1,6 @@
 ﻿# 2027 calendar wallpaper for Windows 11
-# Generates a dark 12-month calendar PNG, circles today's date in red,
+# Generates a 12-month calendar PNG on a background that follows the
+# Windows accent color, circles today's date in red,
 # sets it as the desktop wallpaper. Run with -Install to register a
 # scheduled task that refreshes it daily at 00:05 and at logon.
 param([switch]$Install)
@@ -170,7 +171,16 @@ Set-Wallpaper $file
 Write-Host "Wallpaper set: $file"
 
 if ($Install) {
-    $scriptPath = $PSCommandPath
+    # Copy the script to a permanent home and point the scheduled task
+    # there, so daily refresh keeps working even if the downloaded
+    # folder is moved or deleted after installing.
+    $installDir = Join-Path $env:USERPROFILE 'Pictures\CalendarWallpaper2027'
+    New-Item -ItemType Directory -Force -Path $installDir | Out-Null
+    $scriptPath = Join-Path $installDir 'CalendarWallpaper2027.ps1'
+    if ($PSCommandPath -and ($PSCommandPath -ne $scriptPath)) {
+        Copy-Item -LiteralPath $PSCommandPath -Destination $scriptPath -Force
+    }
+    if (-not (Test-Path -LiteralPath $scriptPath)) { $scriptPath = $PSCommandPath }
     $action = New-ScheduledTaskAction -Execute 'powershell.exe' `
         -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$scriptPath`""
     $triggerDaily = New-ScheduledTaskTrigger -Daily -At 00:05
@@ -180,4 +190,5 @@ if ($Install) {
         -Action $action -Trigger @($triggerDaily, $triggerLogon) -Principal $principal `
         -Description '2027 calendar wallpaper: refresh daily, circle today' -Force | Out-Null
     Write-Host 'Scheduled task registered: daily 00:05 + at logon.'
+    Write-Host "Installed to $scriptPath - the download folder can now be deleted."
 }
